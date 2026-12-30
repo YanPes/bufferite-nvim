@@ -1,23 +1,27 @@
----Shows the most used buffers, with snacks.nvim if it is there and
+---Shows the most used files, with snacks.nvim if it is there and
 ---vim.ui.select otherwise.
 local M = {}
 
----@return table[]
-local function find(config)
-  local current = vim.api.nvim_get_current_buf()
+---@param config bufferite.Config
+---@param key string
+---@param current integer buffer the list was opened from
+local function find(config, key, current)
+  local tracker = require("bufferite.tracker")
+  local buffers = tracker.buffers()
   local items = {}
-  for rank, entry in ipairs(require("bufferite.tracker").list(config.limit)) do
-    local name = vim.api.nvim_buf_get_name(entry.buf)
-    local mark = vim.api.nvim_buf_get_mark(entry.buf, '"')
+  for rank, entry in ipairs(tracker.list(key, config.limit)) do
+    local buf = buffers[entry.file]
+    local mark = buf and vim.api.nvim_buf_is_loaded(buf) and vim.api.nvim_buf_get_mark(buf, '"')
     items[rank] = {
       rank = rank,
-      uses = entry.score, -- not "score", snacks overwrites that one
-      buf = entry.buf,
-      file = name,
-      text = vim.fn.fnamemodify(name, ":~:."),
-      current = entry.buf == current,
-      modified = vim.bo[entry.buf].modified,
-      pos = mark[1] > 0 and mark or nil,
+      -- Not "score", snacks overwrites that one.
+      uses = math.max(1, math.floor(entry.score + 0.5)),
+      buf = buf,
+      file = entry.file,
+      text = vim.fs.relpath(tracker.root(key) or "/", entry.file) or entry.file,
+      current = buf == current,
+      modified = buf and vim.bo[buf].modified,
+      pos = mark and mark[1] > 0 and mark or nil,
     }
   end
   return items
@@ -44,7 +48,7 @@ local function digit(key)
   end
 end
 
-local function open_snacks(config)
+local function open_snacks(config, key)
   local actions, input_keys, list_keys = {}, {}, {}
   for n = 0, 9 do
     local key, name = tostring(n), "bufferite_" .. n
@@ -55,13 +59,16 @@ local function open_snacks(config)
   input_keys["<c-x>"] = { "bufdelete", mode = { "n", "i" } }
   list_keys["<c-x>"] = "bufdelete"
   actions.bufferite_drop = function(picker)
-    for _, item in ipairs(picker:selected({ fallback = true })) do
-      require("bufferite.tracker").drop(item.buf)
-    end
+    require("bufferite.tracker").drop(
+      key,
+      vim.tbl_map(function(item)
+        return item.file
+      end, picker:selected({ fallback = true }))
+    )
     picker:refresh()
   end
   actions.bufferite_reset = function(picker)
-    vim.api.nvim_win_call(picker.main, require("bufferite.tracker").reset)
+    require("bufferite.tracker").reset(key)
     picker:close()
     vim.notify("List cleared", vim.log.levels.INFO, { title = "Bufferite" })
   end
@@ -70,17 +77,16 @@ local function open_snacks(config)
   input_keys["d"] = { "bufferite_drop", mode = "n", nowait = true }
   list_keys["d"] = { "bufferite_drop", nowait = true }
 
-  local root = require("bufferite.tracker").root()
+  local root = require("bufferite.tracker").root(key)
   Snacks.picker.pick(vim.tbl_deep_extend("force", {
     source = "bufferite",
     title = root and "Bufferite: " .. vim.fs.basename(root) or "Bufferite",
+    cwd = root, -- show paths relative to the repository
     -- Start in the list so that j, k and d work right away.
     focus = "list",
     finder = function(_, ctx)
       -- The picker window has focus by now, so ask for the window behind it.
-      return vim.api.nvim_win_call(ctx.picker.main, function()
-        return find(config)
-      end)
+      return find(config, key, vim.api.nvim_win_get_buf(ctx.picker.main))
     end,
     format = function(item, picker)
       local ret = {
@@ -103,30 +109,33 @@ local function open_snacks(config)
   }, config.picker))
 end
 
-local function open_select(config)
-  vim.ui.select(find(config), {
+local function open_select(config, key)
+  vim.ui.select(find(config, key, vim.api.nvim_get_current_buf()), {
     prompt = "Bufferite",
     format_item = function(item)
       return ("%s%s (%d×)"):format(item.text, item.modified and " +" or "", item.uses)
     end,
   }, function(item)
     if item then
-      vim.api.nvim_set_current_buf(item.buf)
+      vim.cmd.edit(vim.fn.fnameescape(item.file))
     end
   end)
 end
 
 ---@param config bufferite.Config
 function M.open(config)
-  if #require("bufferite.tracker").list(config.limit) == 0 then
-    vim.notify("No used buffers yet", vim.log.levels.INFO, { title = "Bufferite" })
+  local tracker = require("bufferite.tracker")
+  -- Settle on one list now, it must not change while the picker is open.
+  local key = tracker.current()
+  if #tracker.list(key, config.limit) == 0 then
+    vim.notify("No used files yet", vim.log.levels.INFO, { title = "Bufferite" })
     return
   end
   local snacks = rawget(_G, "Snacks")
   if snacks and snacks.picker then
-    open_snacks(config)
+    open_snacks(config, key)
   else
-    open_select(config)
+    open_select(config, key)
   end
 end
 

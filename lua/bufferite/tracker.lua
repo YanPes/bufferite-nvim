@@ -1,149 +1,198 @@
----Counts how often each buffer is used during this Neovim session.
+---Counts how often each file is used, separately for each repository.
 local M = {}
+local store = require("bufferite.store")
 
 ---@class bufferite.Entry
----@field buf integer
----@field score integer visits plus saves
----@field seen integer grows with every use, breaks ties by recency
+---@field file string absolute path
+---@field score number visits plus saves, faded by age
+---@field time number last use
 
----@type table<integer, bufferite.Entry>
-local entries = {}
-local clock = 0
+---Keys for files that do not belong to a repository list.
+local NO_REPO, ALL = "no repository", "all"
+---Below this a file is forgotten.
+local MIN_SCORE = 0.05
+
+---@type bufferite.Config
+local config
 ---Last buffer counted as visited, so that returning from a picker or a
 ---terminal to the same file is not a new visit.
 ---@type integer?
 local last_visited
 ---Identifies the newest pending visit, older timers do nothing.
 local pending = 0
----@type "repo"|"session"
-local scope = "repo"
+
+local function now()
+  local sec, usec = vim.uv.gettimeofday()
+  return sec + usec / 1e6
+end
 
 ---@param path string
 local function real(path)
   return vim.uv.fs_realpath(path) or path
 end
 
----Repository of the working directory. Going by the working directory and not
----by the current file keeps the list stable while you look into a dependency.
----@return string? root nil if the list is not limited to a repository
-function M.root()
-  local root = scope == "repo" and vim.fs.root(vim.fn.getcwd(), ".git")
-  return root and real(root) or nil
-end
-
+---Path of a buffer that counts: a listed, named, normal file. That leaves out
+---pickers, explorers, terminals, help pages, commit messages and the like.
 ---@param buf integer
----@param root string?
-local function in_scope(buf, root)
-  return not root or vim.startswith(real(vim.api.nvim_buf_get_name(buf)), root .. "/")
+---@return string?
+function M.file(buf)
+  if not vim.api.nvim_buf_is_valid(buf) or not vim.bo[buf].buflisted or vim.bo[buf].buftype ~= "" then
+    return
+  end
+  local name = vim.api.nvim_buf_get_name(buf)
+  if name == "" or name:find("^%a[%w+.-]*://") then
+    return
+  end
+  name = real(name)
+  return not name:find("/.git/", 1, true) and name or nil
 end
 
----Only listed, named, normal files count. That leaves out pickers, explorers,
----terminals, help pages and the like.
----@param buf integer
-local function trackable(buf)
-  return vim.api.nvim_buf_is_valid(buf)
-    and vim.bo[buf].buflisted
-    and vim.bo[buf].buftype == ""
-    and vim.api.nvim_buf_get_name(buf) ~= ""
+---@param path string
+---@return string?
+local function repo(path)
+  return vim.fs.root(real(path), ".git")
 end
 
----@param buf integer
-local function bump(buf)
-  clock = clock + 1
-  local entry = entries[buf] or { buf = buf, score = 0, seen = 0 }
-  entry.score = entry.score + 1
-  entry.seen = clock
-  entries[buf] = entry
+---@param file string
+local function key_of(file)
+  return config.scope == "repo" and (repo(file) or NO_REPO) or ALL
 end
 
----@param dwell_ms integer
-local function visit(dwell_ms)
+---Which list to show: the one of the repository the current file is in. In a
+---terminal, a dashboard or a file outside any repository, the working directory
+---decides.
+---@return string key
+function M.current()
+  if config.scope ~= "repo" then
+    return ALL
+  end
+  local file = M.file(vim.api.nvim_get_current_buf())
+  return file and repo(file) or repo(vim.fn.getcwd()) or NO_REPO
+end
+
+---@param key string
+---@return string? root nil if the list is not about one repository
+function M.root(key)
+  return key ~= NO_REPO and key ~= ALL and key or nil
+end
+
+---Scores halve every half_life_days, so old favorites make room for new ones.
+---@param record bufferite.Record
+---@param at number
+local function faded(record, at)
+  if not config.half_life_days then
+    return record.score
+  end
+  return record.score * 0.5 ^ (math.max(0, at - record.time) / (config.half_life_days * 86400))
+end
+
+---@param file string
+local function bump(file)
+  local key, at = key_of(file), now()
+  local records = store.load(key)
+  for other, record in pairs(records) do
+    if faded(record, at) < MIN_SCORE then
+      records[other] = nil
+    end
+  end
+  local record = records[file]
+  records[file] = { score = (record and faded(record, at) or 0) + 1, time = at }
+  store.save(key, records)
+end
+
+local function visit()
   pending = pending + 1
   local id = pending
   vim.defer_fn(function()
     local buf = vim.api.nvim_get_current_buf()
-    if id ~= pending or buf == last_visited or not trackable(buf) then
+    if id ~= pending or buf == last_visited then
       return
     end
-    last_visited = buf
-    bump(buf)
-  end, dwell_ms)
+    local file = M.file(buf)
+    if file then
+      last_visited = buf
+      bump(file)
+    end
+  end, config.dwell_ms)
 end
 
----@param config bufferite.Config
-function M.start(config)
-  scope = config.scope
+---@param opts bufferite.Config
+function M.start(opts)
+  config = opts
+  store.persist = opts.persist
   local group = vim.api.nvim_create_augroup("bufferite", { clear = true })
 
-  vim.api.nvim_create_autocmd("BufEnter", {
-    group = group,
-    callback = function()
-      visit(config.dwell_ms)
-    end,
-  })
+  vim.api.nvim_create_autocmd("BufEnter", { group = group, callback = visit })
 
   if config.count_saves then
     vim.api.nvim_create_autocmd("BufWritePost", {
       group = group,
       callback = function(args)
-        if trackable(args.buf) then
-          bump(args.buf)
+        local file = M.file(args.buf)
+        if file then
+          bump(file)
         end
       end,
     })
   end
 
-  vim.api.nvim_create_autocmd("BufWipeout", {
-    group = group,
-    callback = function(args)
-      entries[args.buf] = nil
-      if last_visited == args.buf then
-        last_visited = nil
-      end
-    end,
-  })
-
   -- The plugin may load after the first file is already open.
-  visit(config.dwell_ms)
+  visit()
 end
 
----Closed buffers are skipped but keep their score, so reopening a file
----restores its rank.
+---Open buffers by path.
+---@return table<string, integer>
+function M.buffers()
+  local ret = {}
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    local file = M.file(buf)
+    if file then
+      ret[file] = buf
+    end
+  end
+  return ret
+end
+
+---Files that are gone, for example on another branch, are skipped but keep
+---their score.
+---@param key string
 ---@param limit integer
 ---@return bufferite.Entry[]
-function M.list(limit)
-  local ret = {} ---@type bufferite.Entry[]
-  local root = M.root()
-  for buf, entry in pairs(entries) do
-    if trackable(buf) and in_scope(buf, root) then
-      ret[#ret + 1] = vim.deepcopy(entry)
+function M.list(key, limit)
+  local ret, at, buffers = {}, now(), M.buffers() ---@type bufferite.Entry[]
+  for file, record in pairs(store.load(key)) do
+    if buffers[file] or vim.uv.fs_stat(file) then
+      -- Rounded, so that a few minutes of fading do not decide a tie.
+      local score = math.floor(faded(record, at) * 100 + 0.5) / 100
+      ret[#ret + 1] = { file = file, score = score, time = record.time }
     end
   end
   table.sort(ret, function(a, b)
     if a.score ~= b.score then
       return a.score > b.score
     end
-    return a.seen > b.seen
+    return a.time > b.time
   end)
   return vim.list_slice(ret, 1, limit)
 end
 
----Take a buffer off the list without closing it. It starts again from zero
----the next time it is used.
----@param buf integer
-function M.drop(buf)
-  entries[buf] = nil
+---Take files off the list. They start again from zero the next time they are
+---used.
+---@param key string
+---@param files string[]
+function M.drop(key, files)
+  local records = store.load(key)
+  for _, file in ipairs(files) do
+    records[file] = nil
+  end
+  store.save(key, records)
 end
 
----Set the scores of all files in scope back to zero. The buffer you are in stays off the list until
----you save it or come back to it, same as with drop.
-function M.reset()
-  local root = M.root()
-  for buf in pairs(entries) do
-    if in_scope(buf, root) then
-      entries[buf] = nil
-    end
-  end
+---Empty the list. The file you are in stays off it until you save it or come
+---back to it, same as with drop.
+---@param key string
+function M.reset(key)
+  store.save(key, {})
 end
 
 return M
