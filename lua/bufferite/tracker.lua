@@ -105,6 +105,13 @@ function M.list(limit)
   return vim.list_slice(ret, 1, limit)
 end
 
+---Take a buffer off the list without closing it. It starts again from zero
+---the next time it is used.
+---@param buf integer
+function M.drop(buf)
+  entries[buf] = nil
+end
+
 function M.reset()
   entries = {}
   last_visited = nil

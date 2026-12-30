@@ -45,6 +45,12 @@ function M.list()
   return require("bufferite.tracker").list(M.config.limit)
 end
 
+---Take a buffer off the list without closing it.
+---@param buf? integer defaults to the current buffer
+function M.drop(buf)
+  require("bufferite.tracker").drop(buf or vim.api.nvim_get_current_buf())
+end
+
 ---Forget all counts and start over.
 function M.reset()
   require("bufferite.tracker").reset()

@@ -53,11 +53,21 @@ local function open_snacks(config)
     list_keys[key] = name
   end
   input_keys["<c-x>"] = { "bufdelete", mode = { "n", "i" } }
-  list_keys["dd"] = "bufdelete"
+  list_keys["<c-x>"] = "bufdelete"
+  actions.bufferite_drop = function(picker)
+    for _, item in ipairs(picker:selected({ fallback = true })) do
+      require("bufferite.tracker").drop(item.buf)
+    end
+    picker:refresh()
+  end
+  input_keys["d"] = { "bufferite_drop", mode = "n", nowait = true }
+  list_keys["d"] = { "bufferite_drop", nowait = true }
 
   Snacks.picker.pick(vim.tbl_deep_extend("force", {
     source = "bufferite",
     title = "Bufferite",
+    -- Start in the list so that j, k and d work right away.
+    focus = "list",
     finder = function(_, ctx)
       -- The picker window has focus by now, so ask for the window behind it.
       return vim.api.nvim_win_call(ctx.picker.main, function()

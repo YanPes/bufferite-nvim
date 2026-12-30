@@ -8,12 +8,14 @@ Press `<leader>;` to open the list. It sits next to LazyVim's `<leader>,` (recen
 
 | Key | Action |
 | --- | --- |
+| `j` / `k` | Move down and up |
 | `<CR>` | Open the selected buffer |
 | `1` to `9`, `0` for the tenth | Jump straight to that rank while the prompt is empty |
-| any text | Filter the list |
-| `<C-x>`, or `dd` in the list window | Close the buffer |
+| `d` | Drop the buffer from the list, the file stays open |
+| `<C-x>` | Close the buffer |
+| `/` or `i` | Search the list |
 
-So `<leader>;1` takes you to your most used file. Once you have started typing a search, digits are typed as usual.
+So `<leader>;1` takes you to your most used file. Once you have started typing a search, digits are typed as usual. Press `<Esc>` to leave the search field and get `j`, `k` and `d` back.
 
 If you are already in the top buffer, the cursor starts on the second one.
 
@@ -39,6 +41,7 @@ A buffer gets one point when you switch to it and stay for at least a second, an
 
 - Only named, listed files count, so no terminals, explorers or help pages.
 - Closing a buffer removes it from the list. Reopen it and it gets its score back, unless it was wiped out.
+- Dropping a buffer resets its score. It returns to the list the next time you switch to it or save it.
 - Counts start fresh with every Neovim session.
 
 ## Options
@@ -55,7 +58,7 @@ opts = {
 }
 ```
 
-`:Bufferite` opens the list too. From Lua: `require("bufferite").open()`, `.list()` and `.reset()`.
+`:Bufferite` opens the list too. From Lua: `require("bufferite").open()`, `.list()`, `.drop()` and `.reset()`.
 
 ## Tests
 
