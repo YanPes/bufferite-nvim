@@ -2,6 +2,14 @@
 
 Buffer + favorite. Like harpoon, but you never mark anything: the 10 files you use most rank themselves. Every repository has its own list, and the lists are still there when you reopen Neovim.
 
+## Why
+
+I love two things for getting around in Neovim: the recent buffers list in LazyVim and [harpoon](https://github.com/ThePrimeagen/harpoon) by ThePrimeagen.
+
+After using harpoon for a long time, I realized that adding and dropping buffers is tedious. I tend to just forget to do it.
+
+With bufferite I want to combine both tools in one plugin and make my life easier when navigating my codebases.
+
 ## Usage
 
 Press `<leader>;` to open the list. It sits next to LazyVim's `<leader>,` (recent buffers) and uses the same picker.
