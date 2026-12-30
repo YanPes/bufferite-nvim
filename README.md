@@ -1,1 +1,64 @@
 # bufferite-nvim
+
+Buffer + favorite. Like harpoon, but you never mark anything: the 10 buffers you use most in this session rank themselves.
+
+## Usage
+
+Press `<leader>;` to open the list. It sits next to LazyVim's `<leader>,` (recent buffers) and uses the same picker.
+
+| Key | Action |
+| --- | --- |
+| `<CR>` | Open the selected buffer |
+| `1` to `9`, `0` for the tenth | Jump straight to that rank while the prompt is empty |
+| any text | Filter the list |
+| `<C-x>`, or `dd` in the list window | Close the buffer |
+
+So `<leader>;1` takes you to your most used file. Once you have started typing a search, digits are typed as usual.
+
+If you are already in the top buffer, the cursor starts on the second one.
+
+## Install
+
+With lazy.nvim or LazyVim, in `~/.config/nvim/lua/plugins/bufferite.lua`:
+
+```lua
+return {
+  "YanPes/bufferite-nvim",
+  event = "VeryLazy",
+  opts = {},
+}
+```
+
+Load it with `event`, not with `keys`. It has to run in the background to count.
+
+[snacks.nvim](https://github.com/folke/snacks.nvim) provides the picker. Without it, bufferite falls back to `vim.ui.select`, where the keys above don't apply.
+
+## How ranking works
+
+A buffer gets one point when you switch to it and stay for at least a second, and one point per save. Ties go to the buffer used most recently.
+
+- Only named, listed files count, so no terminals, explorers or help pages.
+- Closing a buffer removes it from the list. Reopen it and it gets its score back, unless it was wiped out.
+- Counts start fresh with every Neovim session.
+
+## Options
+
+These are the defaults:
+
+```lua
+opts = {
+  key = "<leader>;",  -- false to define your own mapping
+  limit = 10,
+  dwell_ms = 1000,    -- time in a buffer before it counts as a visit
+  count_saves = true, -- turn off if you use an autosave plugin
+  picker = {},        -- extra snacks picker options, e.g. { layout = "select" }
+}
+```
+
+`:Bufferite` opens the list too. From Lua: `require("bufferite").open()`, `.list()` and `.reset()`.
+
+## Tests
+
+```sh
+make test
+```
