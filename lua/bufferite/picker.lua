@@ -61,7 +61,7 @@ local function open_snacks(config)
     picker:refresh()
   end
   actions.bufferite_reset = function(picker)
-    require("bufferite.tracker").reset()
+    vim.api.nvim_win_call(picker.main, require("bufferite.tracker").reset)
     picker:close()
     vim.notify("List cleared", vim.log.levels.INFO, { title = "Bufferite" })
   end
@@ -70,9 +70,10 @@ local function open_snacks(config)
   input_keys["d"] = { "bufferite_drop", mode = "n", nowait = true }
   list_keys["d"] = { "bufferite_drop", nowait = true }
 
+  local root = require("bufferite.tracker").root()
   Snacks.picker.pick(vim.tbl_deep_extend("force", {
     source = "bufferite",
-    title = "Bufferite",
+    title = root and "Bufferite: " .. vim.fs.basename(root) or "Bufferite",
     -- Start in the list so that j, k and d work right away.
     focus = "list",
     finder = function(_, ctx)

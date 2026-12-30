@@ -1,6 +1,6 @@
 # bufferite-nvim
 
-Buffer + favorite. Like harpoon, but you never mark anything: the 10 buffers you use most in this session rank themselves.
+Buffer + favorite. Like harpoon, but you never mark anything: the 10 buffers you use most rank themselves, separately for each repository.
 
 ## Usage
 
@@ -12,7 +12,7 @@ Press `<leader>;` to open the list. It sits next to LazyVim's `<leader>,` (recen
 | `<CR>` | Open the selected buffer |
 | `1` to `9`, `0` for the tenth | Jump straight to that rank while the prompt is empty |
 | `d` | Drop the buffer from the list, the file stays open |
-| `D` | Clear the whole list, all files stay open |
+| `D` | Clear the list of this repository, all files stay open |
 | `<C-x>` | Close the buffer |
 | `/` or `i` | Search the list |
 
@@ -40,6 +40,8 @@ Load it with `event`, not with `keys`. It has to run in the background to count.
 
 A buffer gets one point when you switch to it and stay for at least a second, and one point per save. Ties go to the buffer used most recently.
 
+- The list shows files from the Git repository of your working directory (`:pwd`). Use `:cd` to switch to another repository and its list. Outside a repository, all files are listed.
+- Files from elsewhere, such as a dependency you jumped into, are counted but not shown.
 - Only named, listed files count, so no terminals, explorers or help pages.
 - Closing a buffer removes it from the list. Reopen it and it gets its score back, unless it was wiped out.
 - Dropping a buffer or clearing the list resets scores to zero. A buffer returns to the list the next time you switch to it or save it.
@@ -52,6 +54,7 @@ These are the defaults:
 ```lua
 opts = {
   key = "<leader>;",  -- false to define your own mapping
+  scope = "repo",     -- "session" for one list across all repositories
   limit = 10,
   dwell_ms = 1000,    -- time in a buffer before it counts as a visit
   count_saves = true, -- turn off if you use an autosave plugin

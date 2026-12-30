@@ -6,6 +6,10 @@ M.defaults = {
   ---Key that opens the list. Set to false to define your own mapping.
   ---@type string|false
   key = "<leader>;",
+  ---"repo" lists only files from the Git repository of the working directory,
+  ---"session" lists every file. Outside a repository all files are listed.
+  ---@type "repo"|"session"
+  scope = "repo",
   ---How many buffers to show.
   limit = 10,
   ---How long you have to stay in a buffer before it counts as a visit.
@@ -51,7 +55,7 @@ function M.drop(buf)
   require("bufferite.tracker").drop(buf or vim.api.nvim_get_current_buf())
 end
 
----Set every score back to zero, which empties the list.
+---Set the scores of all files in scope back to zero, which empties the list.
 function M.reset()
   require("bufferite.tracker").reset()
 end
