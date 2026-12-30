@@ -112,10 +112,10 @@ function M.drop(buf)
   entries[buf] = nil
 end
 
+---Set every score back to zero. The buffer you are in stays off the list until
+---you save it or come back to it, same as with drop.
 function M.reset()
   entries = {}
-  last_visited = nil
-  visit(require("bufferite").config.dwell_ms)
 end
 
 return M

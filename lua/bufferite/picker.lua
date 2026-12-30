@@ -60,6 +60,13 @@ local function open_snacks(config)
     end
     picker:refresh()
   end
+  actions.bufferite_reset = function(picker)
+    require("bufferite.tracker").reset()
+    picker:close()
+    vim.notify("List cleared", vim.log.levels.INFO, { title = "Bufferite" })
+  end
+  input_keys["D"] = { "bufferite_reset", mode = "n" }
+  list_keys["D"] = "bufferite_reset"
   input_keys["d"] = { "bufferite_drop", mode = "n", nowait = true }
   list_keys["d"] = { "bufferite_drop", nowait = true }
 

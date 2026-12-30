@@ -51,7 +51,7 @@ function M.drop(buf)
   require("bufferite.tracker").drop(buf or vim.api.nvim_get_current_buf())
 end
 
----Forget all counts and start over.
+---Set every score back to zero, which empties the list.
 function M.reset()
   require("bufferite.tracker").reset()
 end
